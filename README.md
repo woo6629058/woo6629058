@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/MySQL-4479A1?style=flat-square&logo=mysql&logoColor=white"/>
   <img src="https://img.shields.io/badge/Redis-FF4438?style=flat-square&logo=redis&logoColor=white"/>
   <br/>
-  <img src="https://img.shields.io/badge/Amazon%20AWS-232F3E?style=flat-square&logo=amazonwebservices&logoColor=white"/>
+  <img src="https://img.shields.io/badge/Amazon%20AWS-232F3E?style=flat-square"/>
   <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white"/>
   <img src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white"/>
 </p>
@@ -32,10 +32,10 @@
 
 ##### 주요 구현
 
-- 주간 식단 `임시 → 확정` 전이에 락·주차별 유니크 제약을 적용해 중복 생성·이중 확정 차단
+- 주간 식단 `임시 → 확정` 전이에 비관적 락·주차별 유니크 제약을 적용해 중복 생성·이중 확정 차단
 - Gemini API 기반 `후보군 수집 → AI 호출 → 파싱 → 도메인 검증 → fallback` 구조로 AI 식단 생성 책임 분리
-- 안전 후보군 제한·AI 응답 검증·fallback 식단을 조합해 알레르기 위반·중복 레시피·비정형 응답이 사용자에게 노출되는 문제 차단
-- k6·구간별 실행 시간 로그로 AI 식단 생성 과정의 단계별 p95를 측정해 병목 구간 분석
+- AI 응답을 그대로 신뢰하지 않도록 알레르기 안전 후보군 안에서만 선택하게 제한하고, 20초 타임아웃 초과 시 fallback 식단으로 전환
+- 가족방 초대 토큰은 해시만 저장하고 만료 기한을 둬 DB 유출 시 무단 가입 제한
 
 <br/>
 
@@ -47,17 +47,17 @@
 
 ##### 주요 구현
 
-- Redisson 분산 락·비관적 락·멱등성 키를 조합해 리워드 구매 동시성·중복 요청 상황에서도 포인트와 재고 정합성 보장
-- 기여도 피드에 Cache-Aside·커서 페이지네이션 적용, Redis 장애 시 DB 조회로 전환하는 Fail-Open 구조 설계
-- AWS EC2·RDS·S3, Docker Compose·Nginx 운영 환경과 GitHub Actions·GHCR 기반 CI/CD 구축
-- Prometheus·Grafana·Loki 기반 모니터링과 Discord 장애 알림 구성
-- k6 Smoke·Load·Stress 테스트로 리워드·포인트·기여도 API를 최대 50 VU, 총 36,168건 요청으로 검증해 `오류율 0%, p95 최대 114.70ms` 달성
+- `상품 단위 분산 락 → 트랜잭션 내 비관적 락 재검증 → 멱등성 키 유니크 제약` 3단계로 동시 구매·중복 요청에도 포인트·재고 정합성 보장
+- 기여도 피드에 Cache-Aside와 변경 빈도별 TTL을 적용하고, Redis 장애 시 DB로 우회하는 Fail-Open 구조 설계
+- GitHub Actions·GHCR·Self-hosted Runner 기반 CI/CD 구축, 배포 후 컨테이너 자동 재기동·상태 확인
+- Prometheus·Loki·Alloy·Grafana 기반 메트릭·로그 수집과 Discord 알림 구성, Docker Socket Proxy·TLS로 수집 권한·전송 구간 보호
+- Docker 기반 공통 k6 환경(Smoke·Load·Stress, 성능 임계치, 쓰기 테스트 안전장치) 구축, 조회 API 36,168건 요청에서 `오류율 0%` 검증
 
 <br/>
 
 #### ✈️ [QUESPOT](https://github.com/Quespot/BE)
 
-> 관광지를 미션으로 탐험하는 참여형 관광 서비스
+> 관광지를 직접 방문해 미션을 수행하며 지역을 탐험하는 참여형 관광 서비스
 
 **2026.08 – 2026.11 · Backend · Infrastructure · Monitoring**
 
@@ -67,9 +67,8 @@
 
 - JWT 세션 ID를 Redis 세션과 대조하는 인증 구조로 로그아웃·탈퇴 시 액세스 토큰 즉시 무효화
 - Outbox 패턴·지수 백오프 재시도로 소셜 연동 해제 실패 시에도 외부 연동 잔존 방지
-- TourAPI 기반 `수집 → 정제 → 후보 생성 → 검수·발행` 데이터 파이프라인 구축, 체크포인트·일일 호출 한도 관리로 중단 지점부터 재개
-- AWS EC2·RDS·S3, Docker Compose·Nginx 운영 환경과 GitHub Actions·ECR·SSM 기반 CI/CD 구축
-- Grafana Cloud 기반 모니터링과 오류 코드별 커스텀 메트릭, Discord 장애 알림 구성
+- GitHub Actions·AWS OIDC·ECR·SSM 기반 CI/CD 구축, Health Check 실패 시 이전 이미지로 자동 롤백
+- Actuator·Prometheus·Alloy·Grafana Cloud 기반 API 오류(에러 코드·경로)·서비스 지표 수집과 Discord 알림 구성
 
 ##### 성능 개선
 
@@ -91,9 +90,8 @@
 
 ##### 주요 구현
 
-- `응답 대기 → 거래중 → 예약중 → 전달 완료` 매칭 상태 전이 설계, 비관적 락과 수량 재검증으로 동시 예약에도 기부·필요 물품 수량 정합성 보장
+- `응답 대기 → 거래중 → 예약중 → 전달 완료` 상태 전이 설계, 비관적 락·재검증으로 동시 예약 수량 초과와 거래 종료 후 메시지 저장 차단
 - 채팅 메시지·매칭 알림을 `AFTER_COMMIT` 이벤트로 STOMP·FCM 전송해 롤백된 데이터 전달 방지, 푸시 실패는 거래 처리와 분리
-- 매칭·채팅방 비관적 락과 상태 재검증을 조합해 거래 취소·완료 중 전송된 메시지의 저장 차단
 - S3 Presigned URL 조건부 업로드와 업로드 후 객체 검증으로 이미지 덮어쓰기·타 채팅방 이미지 참조 차단
 
 <br/>
